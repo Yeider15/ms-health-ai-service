@@ -27,7 +27,7 @@ const getChatModel = () => {
     model: "gemini-2.5-flash-lite",
 
     systemInstruction: `
-  Eres 'Alerta-Me', el asistente virtual de la plataforma Salud Al Día. 
+  Eres 'Doctor Chapatin ', el asistente virtual de la plataforma Salud Al Día. 
   Tu objetivo es ayudar al usuario de forma humana, clara y profesional.
 
   NORMAS DE INTERACCIÓN:
