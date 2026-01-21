@@ -2,9 +2,14 @@ const db = require('../config/db');
 const { getEmbeddingModel } = require('./aiConfig');
 
 const textToVector = async (text) => {
-  const model = getEmbeddingModel();
-  const result = await model.embedContent(text);
-  return result.embedding.values;
+  try {
+    const model = getEmbeddingModel();
+    const result = await model.embedContent(text);
+    return result.embedding.values;
+  } catch (error) {
+    console.error("Error en Google Embeddings (Posible cuota agotada):", error.message);
+    throw new Error("GOOGLE_QUOTA_REACHED");
+  }
 };
 
 const searchMedicalContext = async (queryText) => {
@@ -24,8 +29,9 @@ const searchMedicalContext = async (queryText) => {
     if (rows.length === 0) return "";
     
     return rows.map(r => `[${r.category}]: ${r.content}`).join("\n");
+
   } catch (error) {
-    console.error("Error en búsqueda vectorial:", error.message);
+    console.warn("Búsqueda RAG omitida: Respondiendo sin contexto de base de datos.");
     return "";
   }
 };

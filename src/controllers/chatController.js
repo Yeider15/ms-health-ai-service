@@ -7,27 +7,51 @@ const isValidUUID = (uuid) => {
   return regex.test(uuid);
 };
 
+const formatBiometric = (record) => {
+  const type = record.type ? record.type.toLowerCase() : 'medida';
+  const val1 = record.value_1;
+  const val2 = record.value_2; 
+  const fecha = new Date(record.created_at).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' });
+
+  if (type === 'blood_pressure' || type === 'presión' || type === 'presion') {
+    return `Presión: ${val1}/${val2 || '?'} mmHg (${fecha})`;
+  } else if (type === 'glucose' || type === 'glucosa') {
+    return `Glucosa: ${val1} mg/dL (${fecha})`;
+  } else {
+    return `${record.type}: ${val1} ${val2 ? '/ ' + val2 : ''} (${fecha})`;
+  }
+};
+
 const chatWithAI = async (req, res) => {
   const { userId, message } = req.body;
 
-  if (!userId || !message) {
-    return res.status(400).json({ error: "Faltan datos requeridos" });
-  }
-
-  if (!isValidUUID(userId)) {
-    return res.status(400).json({ error: "UUID inválido" });
-  }
+  if (!userId || !message) return res.status(400).json({ error: "Faltan datos" });
+  if (!isValidUUID(userId)) return res.status(400).json({ error: "UUID inválido" });
 
   try {
-    let patientData = "No disponible.";
+    let patientSummary = "Datos no disponibles.";
+    
     try {
-      const userProfile = await db('profiles').where('id', userId).first();
-      if (userProfile) {
-        const record = await db('medical_records').where('user_id', userId).first();
-        patientData = `Nombre: ${userProfile.first_names}. Enfermedades: ${record?.chronic_diseases || 'Ninguna'}. Alergias: ${record?.allergies || 'Ninguna'}.`;
-      }
+      const profile = await db('profiles').where('id', userId).first();
+      const record = await db('medical_records').where('user_id', userId).first();
+      
+      const biometrics = await db('biometrics_history')
+        .where('user_id', userId)
+        .orderBy('created_at', 'desc')
+        .limit(5);
+
+      const bioList = biometrics.length > 0 
+        ? biometrics.map(b => formatBiometric(b)).join('. ')
+        : "Sin registros de glucosa/presión recientes.";
+
+      patientSummary = `
+        - Nombre: ${profile?.first_names || 'Usuario'}.
+        - Enfermedades: ${record?.chronic_diseases || 'Ninguna'}.
+        - Alergias: ${record?.allergies || 'Ninguna'}.
+        - ÚLTIMAS MEDICIONES: ${bioList}.
+      `;
     } catch (e) {
-      console.error("Error al recuperar perfil:", e.message);
+      console.error("Error al leer base de datos:", e.message);
     }
 
     const vectorContext = await searchMedicalContext(message);
@@ -35,57 +59,40 @@ const chatWithAI = async (req, res) => {
     const recentHistory = await db('ia_chat_history')
       .where({ user_id: userId })
       .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
       .limit(10)
       .select('role', 'content');
 
-    let historyArray = recentHistory.reverse();
-
-    if (historyArray.length > 0 && historyArray[0].role === 'assistant') {
-      historyArray.shift();
-    }
-
-    const formattedHistory = historyArray.map(h => ({
+    const formattedHistory = recentHistory.reverse().map(h => ({
       role: h.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: h.content }],
     }));
 
     const chatModel = getChatModel();
-    const chatSession = chatModel.startChat({
-      history: formattedHistory,
-    });
+    const chatSession = chatModel.startChat({ history: formattedHistory });
 
     const enrichedPrompt = `
-      [CONTEXTO]
-      PACIENTE: ${patientData}
-      CONOCIMIENTO: ${vectorContext || "General"}
-      
-      [MENSAJE USUARIO]
+      [HISTORIAL CLÍNICO DEL PACIENTE]
+      ${patientSummary}
+
+      [GUÍAS TÉCNICAS (MINSAL)]
+      ${vectorContext || "Usar criterio clínico general preventivo."}
+
+      [CONSULTA DEL USUARIO]
       "${message}"
     `;
 
     const result = await chatSession.sendMessage(enrichedPrompt);
     const aiResponse = result.response.text();
 
-    await db('ia_chat_history').insert({
-      user_id: userId,
-      role: 'user',
-      content: message
-    });
-
-    await new Promise(resolve => setTimeout(resolve, 50));
-
-    await db('ia_chat_history').insert({
-      user_id: userId,
-      role: 'assistant',
-      content: aiResponse
-    });
+    await db('ia_chat_history').insert({ user_id: userId, role: 'user', content: message });
+    await new Promise(r => setTimeout(r, 50)); 
+    await db('ia_chat_history').insert({ user_id: userId, role: 'assistant', content: aiResponse });
 
     res.json({ response: aiResponse });
 
   } catch (error) {
-    console.error("Error en ChatController:", error.message);
-    res.status(500).json({ error: "Error interno en el servicio de IA" });
+    console.error("Error crítico:", error.message);
+    res.status(500).json({ error: "El Doctor Chapatín no está disponible ahora." });
   }
 };
 

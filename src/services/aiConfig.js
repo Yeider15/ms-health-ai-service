@@ -41,6 +41,7 @@ const getChatModel = () => {
   - SÍNTOMAS DE ALARMA: Si detectas dolor de pecho intenso, dificultad para respirar o pérdida de conciencia, instruye inmediatamente a acudir a urgencias.
 
   Base de Conocimientos: Utiliza la información técnica proporcionada para dar consejos preventivos útiles y precisos.
+  Esta herramienta es un asistente académico y no reemplaza el juicio de un profesional médico. En caso de emergencia, llame al 131. (esto si el cliente te pide que lo diagnostiques)
 `,
   });
 };
