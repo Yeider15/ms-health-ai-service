@@ -11,7 +11,14 @@ const formatBiometric = (record) => {
   const type = record.type ? record.type.toLowerCase() : 'medida';
   const val1 = record.value_1;
   const val2 = record.value_2; 
-  const fecha = new Date(record.created_at).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' });
+  
+  const fecha = new Date(record.created_at).toLocaleString('es-CL', { 
+    day: '2-digit', 
+    month: '2-digit', 
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit' 
+  });
 
   if (type === 'blood_pressure' || type === 'presión' || type === 'presion') {
     return `Presión: ${val1}/${val2 || '?'} mmHg (${fecha})`;
@@ -44,12 +51,26 @@ const chatWithAI = async (req, res) => {
         ? biometrics.map(b => formatBiometric(b)).join('. ')
         : "Sin registros de glucosa/presión recientes.";
 
+      const peso = record?.initial_weight ? `${record.initial_weight} kg` : 'Desconocido';
+      const altura = record?.height ? `${record.height} cm` : 'Desconocida';
+      const sangre = record?.blood_type || 'Desconocido';
+      
+      let imcData = "";
+      if (record?.initial_weight && record?.height) {
+         const metros = record.height / 100;
+         const imc = (record.initial_weight / (metros * metros)).toFixed(1);
+         imcData = ` (IMC Calculado: ${imc})`;
+      }
+
       patientSummary = `
         - Nombre: ${profile?.first_names || 'Usuario'}.
-        - Enfermedades: ${record?.chronic_diseases || 'Ninguna'}.
+        - Ficha Física: Peso ${peso}, Altura ${altura}${imcData}.
+        - Tipo de Sangre: ${sangre}.
+        - Enfermedades Crónicas: ${record?.chronic_diseases || 'Ninguna'}.
         - Alergias: ${record?.allergies || 'Ninguna'}.
         - ÚLTIMAS MEDICIONES: ${bioList}.
       `;
+      
     } catch (e) {
       console.error("Error al leer base de datos:", e.message);
     }
