@@ -13,11 +13,12 @@ const formatBiometric = (record) => {
   const val2 = record.value_2; 
   
   const fecha = new Date(record.created_at).toLocaleString('es-CL', { 
-    day: '2-digit', 
-    month: '2-digit', 
+    timeZone: 'America/Santiago',
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
-    minute: '2-digit' 
+    minute: '2-digit'
   });
 
   if (type === 'blood_pressure' || type === 'presión' || type === 'presion') {
